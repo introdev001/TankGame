@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Tank Stars - Artillery Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background-color: #1e1e2f;
+        touch-action: none;
+        user-select: none;
+      }
+      #game-container {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        max-width: 1200px;
+        margin: 0 auto;
+        background: linear-gradient(to bottom, #87ceeb 0%, #e0f6ff 100%);
+        overflow: hidden;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .ui-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .fire-btn {
+        background: #ff4757;
+        color: white;
+        border-color: #c0392b;
+        box-shadow: 0 6px 0 #c0392b;
+        font-size: 1.5rem;
+        padding: 15px 30px;
+        border-radius: 50px;
+        font-weight: bold;
+        transition: transform 0.1s, box-shadow 0.1s;
+        cursor: pointer;
+      }
+      .fire-btn:active {
+        transform: translateY(6px);
+        box-shadow: 0 0 0 #c0392b;
+      }
+      .overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        z-index: 50;
+      }
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 768px) {
+        .fire-btn {
+          padding: 10px 25px;
+          font-size: 1.2rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game-container">
+      <canvas id="gameCanvas" width="1200" height="700"></canvas>
+
+      <!-- UI Layer -->
+      <div class="ui-layer p-4 sm:p-6" id="in-game-ui" style="display: none">
+        <!-- Top HUD (Simplified) -->
+        <div
+          class="flex justify-between items-start w-full pointer-events-none z-10"
+        >
+          <!-- Level Display (Left) -->
+          <div
+            class="bg-gray-800 bg-opacity-90 px-4 py-1.5 rounded-full border-2 border-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.5)]"
+          >
+            <span
+              class="text-white font-black text-sm sm:text-lg tracking-wider"
+              id="level-display"
+              >LEVEL 1</span
+            >
+          </div>
+
+          <!-- Turn Indicator (Right) -->
+          <div
+            class="bg-yellow-400 border-4 border-yellow-600 rounded-full px-6 py-1.5 text-sm sm:text-lg font-black shadow-[0_0_15px_rgba(250,204,21,0.6)] transform transition-transform text-center"
+            id="turn-indicator"
+          >
+            P1 TURN
+          </div>
+        </div>
+
+        <!-- Bottom Controls -->
+        <div
+          class="absolute bottom-4 left-0 w-full px-4 sm:px-8 flex justify-between items-end pointer-events-none"
+        >
+          <!-- Left Joystick -->
+          <div
+            id="joystick-left"
+            class="w-24 h-24 sm:w-32 sm:h-32 bg-gray-800 bg-opacity-60 border-4 border-gray-500 rounded-full relative pointer-events-auto backdrop-blur-sm shadow-[0_0_15px_rgba(0,0,0,0.5)] touch-none"
+          >
+            <div
+              id="joystick-left-knob"
+              class="w-10 h-10 sm:w-14 sm:h-14 bg-white bg-opacity-90 rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 shadow-md transition-transform duration-75 ease-out"
+            ></div>
+          </div>
+
+          <!-- Fire Button -->
+          <div class="pointer-events-auto pb-2 sm:pb-4">
+            <button class="fire-btn" id="btn-fire">FIRE!</button>
+          </div>
+
+          <!-- Right Joystick -->
+          <div
+            id="joystick-right"
+            class="w-24 h-24 sm:w-32 sm:h-32 bg-gray-800 bg-opacity-60 border-4 border-gray-500 rounded-full relative pointer-events-auto backdrop-blur-sm shadow-[0_0_15px_rgba(0,0,0,0.5)] touch-none"
+          >
+            <div
+              id="joystick-right-knob"
+              class="w-10 h-10 sm:w-14 sm:h-14 bg-red-400 bg-opacity-90 border-2 border-red-600 rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 shadow-md transition-transform duration-75 ease-out"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlays -->
+      <div id="menu-overlay" class="overlay">
+        <h1
+          class="text-6xl md:text-8xl font-black text-transparent bg-clip-text bg-gradient-to-br from-yellow-300 to-orange-600 drop-shadow-[0_5px_5px_rgba(0,0,0,0.8)] mb-8 italic"
+        >
+          TANK STARS
+        </h1>
+        <button
+          id="btn-start"
+          class="bg-gradient-to-r from-green-400 to-green-600 hover:from-green-500 hover:to-green-700 text-white font-bold py-4 px-12 rounded-full text-3xl shadow-[0_0_20px_rgba(34,197,94,0.5)] transform transition hover:scale-105"
+        >
+          START BATTLE
+        </button>
+      </div>
+
+      <div id="gameover-overlay" class="overlay hidden">
+        <h1
+          id="winner-text"
+          class="text-6xl md:text-8xl font-black text-white drop-shadow-[0_5px_5px_rgba(0,0,0,0.8)] mb-8 text-center"
+        >
+          PLAYER 1 WINS!
+        </h1>
+        <button
+          id="btn-restart"
+          class="bg-gradient-to-r from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700 text-white font-bold py-4 px-12 rounded-full text-3xl shadow-[0_0_20px_rgba(59,130,246,0.5)] transform transition hover:scale-105"
+        >
+          NEXT LEVEL
+        </button>
+      </div>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const GAME_WIDTH = 1200;
+      const GAME_HEIGHT = 700;
+
+      // PROJECTILE SPEED TWEAKS
+      const GRAVITY = 0.5; // Slightly increased for faster falling to match speed
+      const SPEED_MULTIPLIER = 1.6; // Multiplier for projectile velocity
+      const MAX_POWER = 40;
+      const MIN_POWER = 5;
+
+      const MAX_FUEL = 200;
+      const TANK_WIDTH = 60;
+      const TANK_HEIGHT = 30;
+
+      const uiLayer = document.getElementById("in-game-ui");
+      const menuOverlay = document.getElementById("menu-overlay");
+      const gameoverOverlay = document.getElementById("gameover-overlay");
+      const turnIndicator = document.getElementById("turn-indicator");
+      const winnerText = document.getElementById("winner-text");
+      const levelDisplay = document.getElementById("level-display");
+
+      const keys = {};
+      window.addEventListener("keydown", (e) => {
+        keys[e.code] = true;
+        keys[e.key] = true;
+      });
+      window.addEventListener("keyup", (e) => {
+        keys[e.code] = false;
+        keys[e.key] = false;
+      });
+
+      const setupBtn = (id, keyAction) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        const press = (e) => {
+          e.preventDefault();
+          keys[keyAction] = true;
+        };
+        const release = (e) => {
+          e.preventDefault();
+          keys[keyAction] = false;
+        };
+        btn.addEventListener("mousedown", press);
+        btn.addEventListener("touchstart", press, { passive: false });
+        btn.addEventListener("mouseup", release);
+        btn.addEventListener("touchend", release);
+      };
+      setupBtn("btn-fire", "Fire");
+
+      class VirtualJoystick {
+        constructor(baseId, knobId) {
+          this.base = document.getElementById(baseId);
+          this.knob = document.getElementById(knobId);
+          this.active = false;
+          this.value = { x: 0, y: 0 };
+          this.centerX = 0;
+          this.centerY = 0;
+          this.maxRadius = 0;
+
+          const start = (e) => {
+            e.preventDefault();
+            this.active = true;
+            let rect = this.base.getBoundingClientRect();
+            this.centerX = rect.left + rect.width / 2;
+            this.centerY = rect.top + rect.height / 2;
+            this.maxRadius = rect.width / 2;
+            this.knob.style.transition = "none";
+            move(e);
+          };
+          const move = (e) => {
+            if (!this.active) return;
+            e.preventDefault();
+            let touch = e.touches ? e.touches[0] : e;
+            let dx = touch.clientX - this.centerX;
+            let dy = touch.clientY - this.centerY;
+            let dist = Math.hypot(dx, dy);
+            if (dist > this.maxRadius) {
+              dx = (dx / dist) * this.maxRadius;
+              dy = (dy / dist) * this.maxRadius;
+            }
+            this.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            this.value.x = dx / this.maxRadius;
+            this.value.y = dy / this.maxRadius;
+          };
+          const end = (e) => {
+            e.preventDefault();
+            this.active = false;
+            this.knob.style.transition = "transform 0.1s ease-out";
+            this.knob.style.transform = `translate(-50%, -50%)`;
+            this.value = { x: 0, y: 0 };
+          };
+          this.base.addEventListener("mousedown", start);
+          this.base.addEventListener("touchstart", start, { passive: false });
+          window.addEventListener("mousemove", move);
+          window.addEventListener("touchmove", move, { passive: false });
+          window.addEventListener("mouseup", end);
+          window.addEventListener("touchend", end);
+        }
+      }
+
+      const joyLeft = new VirtualJoystick(
+        "joystick-left",
+        "joystick-left-knob"
+      );
+      const joyRight = new VirtualJoystick(
+        "joystick-right",
+        "joystick-right-knob"
+      );
+
+      const createSVGImage = (svgString) => {
+        const img = new Image();
+        const blob = new Blob([svgString], {
+          type: "image/svg+xml;charset=utf-8",
+        });
+        img.src = URL.createObjectURL(blob);
+        return img;
+      };
+
+      const p1BaseSVG = `<svg width="80" height="40" viewBox="0 0 80 40" xmlns="http://www.w3.org/2000/svg"><path d="M 10 35 L 70 35 C 75 35 80 30 75 20 L 65 10 L 15 10 L 5 20 C 0 25 5 35 10 35 Z" fill="#2E7D32" stroke="#1B5E20" stroke-width="2"/><circle cx="20" cy="28" r="5" fill="#111"/><circle cx="40" cy="28" r="5" fill="#111"/><circle cx="60" cy="28" r="5" fill="#111"/><rect x="10" y="10" width="60" height="8" fill="#4CAF50"/></svg>`;
+      const p1TurretSVG = `<svg width="50" height="20" viewBox="0 0 50 20" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="2" width="22" height="16" rx="6" fill="#1B5E20"/><rect x="15" y="7" width="35" height="6" fill="#333" stroke="#111" stroke-width="1"/></svg>`;
+      const p2BaseSVG = `<svg width="80" height="40" viewBox="0 0 80 40" xmlns="http://www.w3.org/2000/svg"><path d="M 10 35 L 70 35 C 75 35 80 30 75 20 L 65 10 L 15 10 L 5 20 C 0 25 5 35 10 35 Z" fill="#C62828" stroke="#b71c1c" stroke-width="2"/><circle cx="20" cy="28" r="5" fill="#111"/><circle cx="40" cy="28" r="5" fill="#111"/><circle cx="60" cy="28" r="5" fill="#111"/><rect x="10" y="10" width="60" height="8" fill="#EF5350"/></svg>`;
+      const p2TurretSVG = `<svg width="50" height="20" viewBox="0 0 50 20" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="2" width="22" height="16" rx="6" fill="#b71c1c"/><rect x="15" y="7" width="35" height="6" fill="#333" stroke="#111" stroke-width="1"/></svg>`;
+
+      const sprites = {
+        p1Base: createSVGImage(p1BaseSVG),
+        p1Turret: createSVGImage(p1TurretSVG),
+        p2Base: createSVGImage(p2BaseSVG),
+        p2Turret: createSVGImage(p2TurretSVG),
+      };
+
+      let gameState = "MENU",
+        turnState = "AIMING",
+        currentTurn = 0,
+        currentLevel = 1;
+      let terrain = [],
+        tanks = [],
+        projectile = null,
+        particles = [],
+        floatingTexts = [],
+        screenShake = 0;
+      let aiState = "IDLE",
+        aiTargetAngle = 0,
+        aiTargetPower = 0,
+        aiMoveTarget = 0;
+
+      class FloatingText {
+        constructor(x, y, text, color) {
+          this.x = x;
+          this.y = y;
+          this.text = text;
+          this.color = color;
+          this.life = 1.0;
+          this.vy = -2;
+        }
+        update() {
+          this.y += this.vy;
+          this.life -= 0.02;
+        }
+        draw(ctx) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, this.life);
+          ctx.font = "bold 20px sans-serif";
+          ctx.fillStyle = this.color;
+          ctx.strokeStyle = "black";
+          ctx.lineWidth = 3;
+          ctx.strokeText(this.text, this.x, this.y);
+          ctx.fillText(this.text, this.x, this.y);
+          ctx.restore();
+        }
+      }
+
+      class Particle {
+        constructor(x, y, color, size, speed) {
+          this.x = x;
+          this.y = y;
+          let angle = Math.random() * Math.PI * 2,
+            v = Math.random() * speed;
+          this.vx = Math.cos(angle) * v;
+          this.vy = Math.sin(angle) * v;
+          this.life = 1.0;
+          this.decay = 0.01 + Math.random() * 0.03;
+          this.color = color;
+          this.size = size + Math.random() * 4;
+        }
+        update() {
+          this.vy += GRAVITY * 0.4;
+          this.x += this.vx;
+          this.y += this.vy;
+          this.life -= this.decay;
+          this.size = Math.max(0, this.size - 0.1);
+        }
+        draw(ctx) {
+          if (this.life <= 0) return;
+          ctx.globalAlpha = this.life;
+          ctx.fillStyle = this.color;
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1.0;
+        }
+      }
+
+      class Projectile {
+        constructor(x, y, angle, power) {
+          this.x = x;
+          this.y = y;
+          // Apply speed multiplier here
+          this.vx = Math.cos(angle) * power * SPEED_MULTIPLIER;
+          this.vy = Math.sin(angle) * power * SPEED_MULTIPLIER;
+          this.radius = 4;
+          this.active = true;
+          this.trail = [];
+        }
+        update() {
+          this.trail.push({ x: this.x, y: this.y });
+          if (this.trail.length > 15) this.trail.shift();
+          this.vy += GRAVITY;
+          this.x += this.vx;
+          this.y += this.vy;
+          if (
+            this.x < -100 ||
+            this.x > GAME_WIDTH + 100 ||
+            this.y > GAME_HEIGHT + 100
+          ) {
+            this.explode(false);
+            return;
+          }
+          let tx = Math.floor(this.x);
+          if (tx >= 0 && tx < GAME_WIDTH && this.y >= terrain[tx]) {
+            this.explode(true);
+            return;
+          }
+          for (let tank of tanks) {
+            if (Math.hypot(this.x - tank.x, this.y - (tank.y - 15)) < 30) {
+              this.explode(true);
+              return;
+            }
+          }
+        }
+        draw(ctx) {
+          if (this.trail.length > 0) {
+            ctx.beginPath();
+            ctx.moveTo(this.trail[0].x, this.trail[0].y);
+            for (let i = 1; i < this.trail.length; i++)
+              ctx.lineTo(this.trail[i].x, this.trail[i].y);
+            ctx.strokeStyle = "rgba(255, 200, 0, 0.5)";
+            ctx.lineWidth = 3;
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+          ctx.fillStyle = "#fff";
+          ctx.fill();
+          ctx.strokeStyle = "#000";
+          ctx.stroke();
+        }
+        explode(hitObject) {
+          this.active = false;
+          if (!hitObject) {
+            endTurn();
+            return;
+          }
+          const expRadius = 60;
+          const maxDamage = 45;
+          screenShake = 15;
+          for (let i = 0; i < 40; i++) {
+            let colors = ["#ff0000", "#ff7f00", "#ffff00", "#333333"];
+            particles.push(
+              new Particle(
+                this.x,
+                this.y,
+                colors[Math.floor(Math.random() * colors.length)],
+                4,
+                10
+              )
+            );
+          }
+          for (
+            let tx = Math.floor(this.x - expRadius);
+            tx <= Math.ceil(this.x + expRadius);
+            tx++
+          ) {
+            if (tx >= 0 && tx < GAME_WIDTH) {
+              let dx = tx - this.x;
+              let dy2 = expRadius * expRadius - dx * dx;
+              if (dy2 > 0) {
+                let dy = Math.sqrt(dy2);
+                let craterBottom = this.y + dy;
+                if (terrain[tx] < craterBottom) terrain[tx] = craterBottom;
+              }
+            }
+          }
+          tanks.forEach((tank) => {
+            let dist = Math.hypot(tank.x - this.x, tank.y - this.y);
+            if (dist < expRadius + 20) {
+              let dmg = Math.floor(maxDamage * (1 - dist / (expRadius + 20)));
+              if (dmg > 0) {
+                tank.hp = Math.max(0, tank.hp - dmg);
+                floatingTexts.push(
+                  new FloatingText(
+                    tank.x - 10,
+                    tank.y - 60,
+                    `-${dmg}`,
+                    "#ff3333"
+                  )
+                );
+              }
+            }
+          });
+          setTimeout(() => checkWinCondition(), 1500);
+        }
+      }
+
+      class Tank {
+        constructor(x, playerIdx, maxHp = 100) {
+          this.x = x;
+          this.y = 0;
+          this.vy = 0;
+          this.playerIdx = playerIdx;
+          this.maxHp = maxHp;
+          this.hp = maxHp;
+          this.fuel = MAX_FUEL;
+          this.angle = playerIdx === 0 ? -Math.PI / 4 : (-3 * Math.PI) / 4;
+          this.power = 20;
+          this.baseImg = playerIdx === 0 ? sprites.p1Base : sprites.p2Base;
+          this.turretImg =
+            playerIdx === 0 ? sprites.p1Turret : sprites.p2Turret;
+          this.isFalling = true;
+        }
+        updatePhysics() {
+          let tx = Math.floor(this.x);
+          if (tx < 0) tx = 0;
+          if (tx >= GAME_WIDTH) tx = GAME_WIDTH - 1;
+          let groundY = terrain[tx];
+          if (this.y < groundY - 1) {
+            this.vy += GRAVITY;
+            this.y += this.vy;
+            this.isFalling = true;
+            if (this.y >= groundY) {
+              this.y = groundY;
+              this.vy = 0;
+              this.isFalling = false;
+            }
+          } else {
+            this.y = groundY;
+            this.vy = 0;
+            this.isFalling = false;
+          }
+        }
+        move(dir) {
+          if (this.fuel > 0 && !this.isFalling) {
+            this.x += dir * 2;
+            this.x = Math.max(
+              TANK_WIDTH / 2,
+              Math.min(GAME_WIDTH - TANK_WIDTH / 2, this.x)
+            );
+            this.fuel -= Math.abs(dir);
+          }
+        }
+        adjustAim(da) {
+          this.angle += da;
+          if (this.angle > 0) this.angle = 0;
+          if (this.angle < -Math.PI) this.angle = -Math.PI;
+        }
+        adjustPower(dp) {
+          this.power += dp;
+          if (this.power > MAX_POWER) this.power = MAX_POWER;
+          if (this.power < MIN_POWER) this.power = MIN_POWER;
+        }
+        draw(ctx) {
+          ctx.save();
+          ctx.translate(this.x, this.y);
+          let tx = Math.floor(this.x),
+            leftY = terrain[Math.max(0, tx - 10)],
+            rightY = terrain[Math.min(GAME_WIDTH - 1, tx + 10)];
+          let slope = Math.atan2(rightY - leftY, 20);
+          ctx.rotate(slope);
+          ctx.save();
+          ctx.translate(0, -12);
+          ctx.rotate(this.angle - slope);
+          ctx.drawImage(this.turretImg, -10, -10, 45, 18);
+          ctx.restore();
+          ctx.drawImage(
+            this.baseImg,
+            -TANK_WIDTH / 2,
+            -TANK_HEIGHT,
+            TANK_WIDTH,
+            TANK_HEIGHT
+          );
+          ctx.restore();
+
+          // --- OVER-TANK UI (HP and FUEL) ---
+          ctx.save();
+          const barWidth = 60;
+          const barHeight = 4;
+          const uiY = this.y - 45;
+
+          // Health Bar
+          ctx.fillStyle = "rgba(0,0,0,0.5)";
+          ctx.fillRect(this.x - barWidth / 2, uiY, barWidth, barHeight);
+          ctx.fillStyle = this.playerIdx === 0 ? "#4ade80" : "#f87171";
+          ctx.fillRect(
+            this.x - barWidth / 2,
+            uiY,
+            (this.hp / this.maxHp) * barWidth,
+            barHeight
+          );
+
+          // Fuel Bar (smaller, underneath HP)
+          ctx.fillStyle = "rgba(0,0,0,0.5)";
+          ctx.fillRect(this.x - barWidth / 2, uiY + 6, barWidth, 2);
+          ctx.fillStyle = "#60a5fa";
+          ctx.fillRect(
+            this.x - barWidth / 2,
+            uiY + 6,
+            (this.fuel / MAX_FUEL) * barWidth,
+            2
+          );
+
+          // P1 Selection Arrow
+          if (turnState === "AIMING" && tanks[currentTurn] === this) {
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y - 65);
+            ctx.lineTo(this.x - 6, this.y - 75);
+            ctx.lineTo(this.x + 6, this.y - 75);
+            ctx.closePath();
+            ctx.fillStyle = this.playerIdx === 0 ? "#4ade80" : "#f87171";
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        drawTrajectory(ctx) {
+          ctx.beginPath();
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([5, 8]);
+          let tx = this.x,
+            ty = this.y - 12;
+          tx += Math.cos(this.angle) * 35;
+          ty += Math.sin(this.angle) * 35;
+          let tvx = Math.cos(this.angle) * this.power * SPEED_MULTIPLIER,
+            tvy = Math.sin(this.angle) * this.power * SPEED_MULTIPLIER;
+          ctx.moveTo(tx, ty);
+          for (let i = 0; i < 150; i++) {
+            tvy += GRAVITY;
+            tx += tvx;
+            ty += tvy;
+            ctx.lineTo(tx, ty);
+            let terrX = Math.floor(tx);
+            if (terrX >= 0 && terrX < GAME_WIDTH && ty > terrain[terrX]) break;
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      function initGame() {
+        generateTerrain();
+        let aiMaxHp = 100 + (currentLevel - 1) * 20;
+        tanks = [new Tank(150, 0, 100), new Tank(GAME_WIDTH - 150, 1, aiMaxHp)];
+        tanks.forEach((t) => (t.y = terrain[Math.floor(t.x)]));
+        currentTurn = 0;
+        turnState = "AIMING";
+        projectile = null;
+        particles = [];
+        floatingTexts = [];
+        aiState = "IDLE";
+        levelDisplay.innerText = `LEVEL ${currentLevel}`;
+        updateUI();
+        menuOverlay.classList.add("hidden");
+        gameoverOverlay.classList.add("hidden");
+        uiLayer.style.display = "flex";
+        gameState = "PLAYING";
+      }
+
+      function generateTerrain() {
+        terrain = new Array(GAME_WIDTH);
+        let baseHeight = GAME_HEIGHT / 2 + 50;
+        let off1 = Math.random() * 1000,
+          off2 = Math.random() * 1000;
+        for (let x = 0; x < GAME_WIDTH; x++)
+          terrain[x] =
+            baseHeight +
+            Math.sin((x + off1) / 180) * 100 +
+            Math.sin((x + off2) / 70) * 30 +
+            Math.sin(x / 20) * 10;
+      }
+
+      function updateUI() {
+        if (currentTurn === 0) {
+          turnIndicator.innerText = "P1 TURN";
+          turnIndicator.className =
+            "bg-green-400 border-4 border-green-600 rounded-full px-6 py-1.5 text-sm sm:text-lg font-black shadow-[0_0_15px_rgba(74,222,128,0.8)] text-white text-center";
+          document.getElementById("btn-fire").style.opacity = "1";
+        } else {
+          turnIndicator.innerText = "AI TURN";
+          turnIndicator.className =
+            "bg-red-500 border-4 border-red-700 rounded-full px-6 py-1.5 text-sm sm:text-lg font-black shadow-[0_0_15px_rgba(239,68,68,0.8)] text-white text-center";
+          document.getElementById("btn-fire").style.opacity = "0.5";
+        }
+      }
+
+      function fire() {
+        if (turnState !== "AIMING") return;
+        let tank = tanks[currentTurn];
+        let startX = tank.x + Math.cos(tank.angle) * 35,
+          startY = tank.y - 12 + Math.sin(tank.angle) * 35;
+        projectile = new Projectile(startX, startY, tank.angle, tank.power);
+        turnState = "FIRING";
+        tank.x -= Math.cos(tank.angle) * 5;
+      }
+
+      function endTurn() {
+        if (gameState !== "PLAYING") return;
+        currentTurn = currentTurn === 0 ? 1 : 0;
+        tanks[currentTurn].fuel = MAX_FUEL;
+        turnState = "AIMING";
+        updateUI();
+        if (currentTurn === 1) startAITurn();
+      }
+
+      function startAITurn() {
+        aiState = "THINKING";
+        setTimeout(() => {
+          if (gameState !== "PLAYING") return;
+          aiMoveTarget = Math.max(
+            GAME_WIDTH / 2 + 100,
+            Math.min(
+              GAME_WIDTH - TANK_WIDTH,
+              tanks[1].x + (Math.random() - 0.5) * 150
+            )
+          );
+          aiState = "MOVING";
+        }, 800);
+      }
+
+      function calculateAIAim(aiTank, playerTank) {
+        let bestScore = Infinity,
+          bestAngle = aiTank.angle,
+          bestPower = aiTank.power;
+        for (let i = 0; i < 200; i++) {
+          let testAngle = -Math.PI / 2 - (Math.random() * Math.PI) / 2,
+            testPower = MIN_POWER + Math.random() * (MAX_POWER - MIN_POWER);
+          let tx = aiTank.x + Math.cos(testAngle) * 35,
+            ty = aiTank.y - 12 + Math.sin(testAngle) * 35;
+          let tvx = Math.cos(testAngle) * testPower * SPEED_MULTIPLIER,
+            tvy = Math.sin(testAngle) * testPower * SPEED_MULTIPLIER,
+            collided = false;
+          let hitX = tx;
+          for (let step = 0; step < 150; step++) {
+            tvy += GRAVITY;
+            tx += tvx;
+            ty += tvy;
+            let terrX = Math.floor(tx);
+            if (terrX >= 0 && terrX < GAME_WIDTH && ty >= terrain[terrX]) {
+              hitX = tx;
+              collided = true;
+              break;
+            }
+          }
+          if (collided) {
+            let d = Math.hypot(
+              hitX - playerTank.x,
+              terrain[Math.floor(playerTank.x)] - ty
+            );
+            if (d < bestScore) {
+              bestScore = d;
+              bestAngle = testAngle;
+              bestPower = testPower;
+            }
+          }
+        }
+        let dif = Math.max(0.1, 1.0 - (currentLevel - 1) * 0.15);
+        aiTargetAngle = bestAngle + (Math.random() - 0.5) * 0.08 * dif;
+        aiTargetPower = bestPower + (Math.random() - 0.5) * 3 * dif;
+      }
+
+      function checkWinCondition() {
+        let p1Dead = tanks[0].hp <= 0,
+          p2Dead = tanks[1].hp <= 0;
+        if (p1Dead || p2Dead) {
+          gameState = "GAMEOVER";
+          uiLayer.style.display = "none";
+          gameoverOverlay.classList.remove("hidden");
+          if (p1Dead) {
+            winnerText.innerText = "AI WINS!";
+            winnerText.style.color = "#f87171";
+            document.getElementById("btn-restart").innerText = "RETRY LEVEL";
+          } else {
+            winnerText.innerText = `LEVEL ${currentLevel} CLEARED!`;
+            winnerText.style.color = "#4ade80";
+            currentLevel++;
+            document.getElementById("btn-restart").innerText = "NEXT LEVEL";
+          }
+        } else endTurn();
+      }
+
+      function update() {
+        if (gameState === "PLAYING") {
+          let t = tanks[currentTurn];
+          if (turnState === "AIMING") {
+            if (currentTurn === 0) {
+              if (joyLeft.active) {
+                if (joyLeft.value.x < -0.2) t.move(-1);
+                if (joyLeft.value.x > 0.2) t.move(1);
+              } else {
+                if (keys["ArrowLeft"] || keys["KeyA"]) t.move(-1);
+                if (keys["ArrowRight"] || keys["KeyD"]) t.move(1);
+              }
+              if (joyRight.active) {
+                let ta = Math.atan2(joyRight.value.y, joyRight.value.x);
+                if (ta > 0) ta = ta > Math.PI / 2 ? -Math.PI : 0;
+                t.angle = ta;
+                t.power =
+                  MIN_POWER +
+                  Math.hypot(joyRight.value.x, joyRight.value.y) *
+                    (MAX_POWER - MIN_POWER);
+              } else {
+                if (keys["ArrowUp"] || keys["KeyW"]) t.adjustAim(-0.03);
+                if (keys["ArrowDown"] || keys["KeyS"]) t.adjustAim(0.03);
+                if (keys["KeyQ"]) t.adjustPower(0.5);
+                if (keys["KeyE"]) t.adjustPower(-0.5);
+              }
+              if (keys["Space"] || keys["Fire"]) {
+                keys["Space"] = false;
+                keys["Fire"] = false;
+                fire();
+              }
+            } else {
+              if (aiState === "MOVING") {
+                let d = aiMoveTarget - t.x;
+                if (Math.abs(d) > 2 && t.fuel > 0) t.move(Math.sign(d));
+                else {
+                  aiState = "AIMING";
+                  calculateAIAim(t, tanks[0]);
+                }
+              } else if (aiState === "AIMING") {
+                let ad = aiTargetAngle - t.angle,
+                  pd = aiTargetPower - t.power;
+                if (Math.abs(ad) > 0.02) t.angle += Math.sign(ad) * 0.03;
+                else t.angle = aiTargetAngle;
+                if (Math.abs(pd) > 0.5) t.power += Math.sign(pd) * 0.5;
+                else t.power = aiTargetPower;
+                if (Math.abs(ad) <= 0.02 && Math.abs(pd) <= 0.5) {
+                  aiState = "WAITING";
+                  setTimeout(() => {
+                    if (currentTurn === 1) fire();
+                  }, 600);
+                }
+              }
+            }
+          }
+          tanks.forEach((tank) => tank.updatePhysics());
+          if (turnState === "FIRING" && projectile?.active) projectile.update();
+          particles.forEach((p) => p.update());
+          particles = particles.filter((p) => p.life > 0);
+          floatingTexts.forEach((ft) => ft.update());
+          floatingTexts = floatingTexts.filter((ft) => ft.life > 0);
+          if (screenShake > 0) screenShake *= 0.9;
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+        ctx.save();
+        if (screenShake > 0)
+          ctx.translate(
+            (Math.random() - 0.5) * screenShake,
+            (Math.random() - 0.5) * screenShake
+          );
+        ctx.fillStyle = "#6ab04c";
+        ctx.beginPath();
+        ctx.moveTo(0, GAME_HEIGHT);
+        for (let x = 0; x < GAME_WIDTH; x++) ctx.lineTo(x, terrain[x]);
+        ctx.lineTo(GAME_WIDTH, GAME_HEIGHT);
+        ctx.fill();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = "#badc58";
+        ctx.beginPath();
+        for (let x = 0; x < GAME_WIDTH; x++) ctx.lineTo(x, terrain[x]);
+        ctx.stroke();
+        tanks.forEach((tank) => tank.draw(ctx));
+        if (gameState === "PLAYING" && turnState === "AIMING")
+          tanks[currentTurn].drawTrajectory(ctx);
+        if (turnState === "FIRING" && projectile?.active) projectile.draw(ctx);
+        particles.forEach((p) => p.draw(ctx));
+        floatingTexts.forEach((ft) => ft.draw(ctx));
+        ctx.restore();
+      }
+
+      function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+      }
+      document.getElementById("btn-start").addEventListener("click", initGame);
+      document
+        .getElementById("btn-restart")
+        .addEventListener("click", initGame);
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
